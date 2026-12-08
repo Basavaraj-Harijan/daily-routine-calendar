@@ -1,13 +1,15 @@
-# Daily Routine Calendar – Smart Daily Activity Tracker
+Refactor my "Daily Routine Calendar" project (index.html and README.md) so it reads, looks, and feels like an authentic, hand-crafted personal web project built by a Computer Science engineering student—with zero signs of AI generation.
 
-**Tagline:** *"Small Steps Every Day, Big Success Every Year!"*
+Apply these specific changes:
+1. Code & Structure:
+   - Split the single-file code cleanly into separate files: index.html, style.css, and app.js.
+   - Replace generic/robotic AI comments and emojis in the code with natural, concise developer comments explaining key logic (such as IST midnight rollover, localStorage sync, and drag-and-drop reordering).
+   - Use realistic, natural variable/function names and remove overly polished "AI-sounding" marketing phrases or excessive emojis from UI labels.
 
-## How to Run
-1. Extract this ZIP archive into any folder on your computer.
-2. Double-click `index.html` to open it directly in Chrome, Edge, or any modern browser (or open the folder in VS Code and run with Live Server).
-3. All data is saved automatically in your browser's `localStorage` with `Asia/Kolkata` (IST) midnight rollover tracking.
+2. Authentic UI & Personalization:
+   - Keep the Sunrise Orange / Emerald Green theme clean and practical, avoiding generic AI template gradients or over-the-top animations.
+   - Make the default starter activities realistic for a student/developer (e.g., Wake Up Early, DSA Practice, Java Study, Workout, Reading, Drink Water).
 
-## Key Features
-- **Notebook-Style Calendar Grid:** Sticky month/year header, sticky date/weekday column, green ticks (`✓`), automatic red crosses (`✕`) after midnight IST, and highlighted today's row.
-- **Manage Activities:** Touch & mouse drag-and-drop (`☰` handle) + `↑ ↓` buttons, pause/activate toggle, edit modal, and history-preserving delete confirmation.
-- **Reports, History & Export:** Live dashboard cards, monthly consistency charts, historical search/filtering, `.csv` & `.xlsx` export, Print/PDF, and `.json` backup/restore.
+3. Natural README.md & Git History:
+   - Rewrite README.md in a straightforward, human developer tone—explaining why I built this digital habit notebook, how it handles IST midnight missed-task rollover, and how to run it locally, without AI buzzwords or excessive emojis.
+   - Give me realistic, natural Git commit messages I can use when pushing these files.
