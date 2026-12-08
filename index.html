@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Routine Calendar – Smart Daily Activity Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-page: #F8FAFC;
+      --bg-card: #FFFFFF;
+      --text-main: #1E293B;
+      --text-muted: #64748B;
+      --border-color: #E2E8F0;
+      --green-primary: #16A34A;
+      --green-light: #DCFCE7;
+      --red-primary: #EF4444;
+      --red-light: #FEE2E2;
+      --sticky-bg: #FFFFFF;
+    }
+    html.dark {
+      --bg-page: #0F172A;
+      --bg-card: #1E293B;
+      --text-main: #F1F5F9;
+      --text-muted: #94A3B8;
+      --border-color: #334155;
+      --green-primary: #22C55E;
+      --green-light: rgba(22, 163, 74, 0.22);
+      --red-primary: #F87171;
+      --red-light: rgba(239, 68, 68, 0.22);
+      --sticky-bg: #1E293B;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+    }
+    .card-surface {
+      background-color: var(--bg-card);
+      border-color: var(--border-color);
+    }
+    .notebook-grid-wrap {
+      max-height: 68vh;
+      overflow: auto;
+      position: relative;
+    }
+    .notebook-table {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: 100%;
+    }
+    .notebook-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background-color: var(--sticky-bg);
+      border-bottom: 2px solid var(--border-color);
+      border-right: 1px solid var(--border-color);
+    }
+    .notebook-table thead th.sticky-corner {
+      left: 0;
+      z-index: 30;
+    }
+    .notebook-table tbody td.sticky-date {
+      position: sticky;
+      left: 0;
+      z-index: 10;
+      background-color: var(--sticky-bg);
+      border-right: 2px solid var(--border-color);
+    }
+    .notebook-table tbody tr.today-row td {
+      background-color: var(--green-light) !important;
+    }
+    .notebook-table td {
+      border-bottom: 1px solid var(--border-color);
+      border-right: 1px solid var(--border-color);
+    }
+    @keyframes popCheck {
+      0% { transform: scale(0.75); }
+      60% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+    .animate-pop {
+      animation: popCheck 0.22s ease-out;
+    }
+    .drag-row.dragging {
+      opacity: 0.55;
+      outline: 2px dashed #16A34A;
+    }
+    @media print {
+      .no-print { display: none !important; }
+      .notebook-grid-wrap { max-height: none !important; overflow: visible !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- HEADER -->
+  <header class="card-surface border-b sticky top-0 z-40 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-green-600 text-white flex items-center justify-center shadow-md">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+            <path d="M9 16l2 2 4-4"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight">Daily Routine Calendar</h1>
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-green-100 text-green-700">Be Better Every Day!</span>
+          </div>
+          <p class="text-xs text-slate-500">Track Your Habits. Build Your Future. • <span id="headerTodayStr" class="font-semibold text-green-700"></span> (IST)</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 no-print">
+        <button onclick="openAddModal()" class="px-3.5 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold shadow-sm flex items-center gap-1.5 transition">
+          <span>＋</span> <span>Add Activity</span>
+        </button>
+        <button onclick="switchTab('settings')" title="Settings" class="p-2.5 rounded-xl border card-surface hover:bg-slate-100 dark:hover:bg-slate-800 transition">⚙️</button>
+        <div class="w-9 h-9 rounded-full bg-green-600 text-white font-bold text-sm flex items-center justify-center" title="User Profile">BH</div>
+      </div>
+    </div>
+
+    <!-- NAV TABS -->
+    <nav class="max-w-7xl mx-auto px-4 flex gap-1 overflow-x-auto border-t border-slate-200/70 dark:border-slate-700/70 no-print">
+      <button data-tab="calendar" onclick="switchTab('calendar')" class="nav-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-green-600 text-green-600 whitespace-nowrap">📅 Notebook Calendar</button>
+      <button data-tab="today" onclick="switchTab('today')" class="nav-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">✅ Today's Tasks</button>
+      <button data-tab="activities" onclick="switchTab('activities')" class="nav-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">☰ Manage Activities</button>
+      <button data-tab="reports" onclick="switchTab('reports')" class="nav-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">📊 Progress Reports</button>
+      <button data-tab="history" onclick="switchTab('history')" class="nav-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">🗂️ History & Search</button>
+      <button data-tab="settings" onclick="switchTab('settings')" class="nav-btn px-4 py-2.5 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap">⚙️ Settings & Export</button>
+    </nav>
+  </header>
+
+  <main class="max-w-7xl w-full mx-auto px-4 py-5 flex-1 space-y-5">
+    <!-- DASHBOARD SUMMARY CARDS -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div class="card-surface border rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500">Total Activities</p>
+          <p id="statTotal" class="text-2xl font-extrabold mt-1">0</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-green-100 text-green-700 flex items-center justify-center text-xl">📋</div>
+      </div>
+      <div class="card-surface border rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500">Completed Today</p>
+          <p id="statCompleted" class="text-2xl font-extrabold text-green-600 mt-1">0</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-green-100 text-green-700 flex items-center justify-center text-xl">✓</div>
+      </div>
+      <div class="card-surface border rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500">Pending Activities</p>
+          <p id="statPending" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center text-xl">⏳</div>
+      </div>
+      <div class="card-surface border rounded-2xl p-4 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-medium text-slate-500">Completion Rate</p>
+          <p id="statRate" class="text-2xl font-extrabold text-green-600 mt-1">0%</p>
+        </div>
+        <div class="w-11 h-11 rounded-xl bg-green-100 text-green-700 flex items-center justify-center text-xl">🎯</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: MAIN NOTEBOOK CALENDAR -->
+    <section id="tab-calendar" class="space-y-4">
+      <div class="card-surface border rounded-2xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <button onclick="changeMonth(-1)" class="px-3 py-2 rounded-xl border card-surface hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-semibold no-print">← Prev</button>
+          <h2 id="monthYearHeading" class="text-xl sm:text-2xl font-extrabold tracking-wide uppercase text-green-700 dark:text-green-400 px-2"></h2>
+          <button onclick="changeMonth(1)" class="px-3 py-2 rounded-xl border card-surface hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-semibold no-print">Next →</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <select id="monthSelect" onchange="onDropdownChange()" class="px-3 py-2 rounded-xl border card-surface text-sm font-semibold"></select>
+          <select id="yearSelect" onchange="onDropdownChange()" class="px-3 py-2 rounded-xl border card-surface text-sm font-semibold"></select>
+          <button onclick="jumpToToday()" class="px-3.5 py-2 rounded-xl bg-green-100 text-green-800 hover:bg-green-200 text-sm font-bold">Today</button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 px-1">
+        <div class="flex items-center gap-4 flex-wrap">
+          <span class="flex items-center gap-1.5"><span class="inline-flex w-5 h-5 rounded bg-green-600 text-white items-center justify-center font-bold">✓</span> Completed</span>
+          <span class="flex items-center gap-1.5"><span class="inline-flex w-5 h-5 rounded bg-red-500 text-white items-center justify-center font-bold">✕</span> Missed (Auto-closed after midnight IST)</span>
+          <span class="flex items-center gap-1.5"><span class="inline-flex w-5 h-5 rounded border border-slate-300 bg-white"></span> Not Marked Yet</span>
+        </div>
+        <span>1st Tap = ✓ Green Tick • 2nd Tap = Clear</span>
+      </div>
+
+      <div class="card-surface border rounded-2xl shadow-sm overflow-hidden">
+        <div class="notebook-grid-wrap">
+          <table class="notebook-table text-sm" id="calendarTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TODAY'S TASKS -->
+    <section id="tab-today" class="hidden space-y-4">
+      <div class="card-surface border rounded-2xl p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-lg font-extrabold">Today's Checklist</h2>
+            <p class="text-xs text-slate-500">Synced live with your main notebook calendar</p>
+          </div>
+          <span id="todayProgressBadge" class="px-3 py-1 rounded-full bg-green-100 text-green-800 text-xs font-bold">0 / 0 Done</span>
+        </div>
+        <div id="todayTasksList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MANAGE ACTIVITIES (DRAG & DROP + DELETE WITH HISTORY PRESERVED) -->
+    <section id="tab-activities" class="hidden space-y-4">
+      <div class="card-surface border rounded-2xl p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-extrabold">Manage Activities</h2>
+            <p class="text-xs text-slate-500">Hold the <b>☰</b> handle to drag & reorder (mouse or touch), or use ↑ ↓. Deleting removes an activity from active tracking while preserving past history.</p>
+          </div>
+          <button onclick="openAddModal()" class="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-semibold">＋ New Activity</button>
+        </div>
+        <div id="manageActivitiesList" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PROGRESS REPORTS -->
+    <section id="tab-reports" class="hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="reportSummaryCards"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="card-surface border rounded-2xl p-5 shadow-sm">
+          <h3 class="font-bold text-base mb-3">Activity-Wise Completion Rate (Selected Month)</h3>
+          <div id="activityBarChart" class="space-y-3"></div>
+        </div>
+        <div class="card-surface border rounded-2xl p-5 shadow-sm">
+          <h3 class="font-bold text-base mb-3">Daily Progress Overview (Selected Month)</h3>
+          <div id="dailyBarChart" class="flex items-end gap-1 h-48 pt-4 overflow-x-auto"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: HISTORY & SEARCH -->
+    <section id="tab-history" class="hidden space-y-4">
+      <div class="card-surface border rounded-2xl p-5 shadow-sm space-y-4">
+        <h2 class="text-lg font-extrabold">Historical Records & Search</h2>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <input id="searchActivityInput" oninput="renderHistory()" type="text" placeholder="Search activity name..." class="px-3.5 py-2 rounded-xl border card-surface text-sm" />
+          <select id="filterStatusSelect" onchange="renderHistory()" class="px-3.5 py-2 rounded-xl border card-surface text-sm">
+            <option value="ALL">All Statuses</option>
+            <option value="COMPLETED">Completed (✓)</option>
+            <option value="MISSED">Missed (✕)</option>
+          </select>
+          <input id="filterDateInput" onchange="renderHistory()" type="date" class="px-3.5 py-2 rounded-xl border card-surface text-sm" />
+          <button onclick="clearHistoryFilters()" class="px-3.5 py-2 rounded-xl border card-surface hover:bg-slate-100 text-sm font-semibold">Reset Filters</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="border-b text-xs uppercase text-slate-500">
+                <th class="py-2.5 px-3">Date</th>
+                <th class="py-2.5 px-3">Activity</th>
+                <th class="py-2.5 px-3">Status</th>
+              </tr>
+            </thead>
+            <tbody id="historyTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 6: SETTINGS & EXPORT -->
+    <section id="tab-settings" class="hidden space-y-4">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card-surface border rounded-2xl p-5 shadow-sm space-y-4">
+          <h2 class="text-lg font-extrabold">Appearance & Reminders</h2>
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="font-semibold text-sm">Dark Mode</p>
+              <p class="text-xs text-slate-500">Switch between light notebook & dark theme</p>
+            </div>
+            <button onclick="toggleTheme()" id="themeToggleBtn" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">Toggle Theme</button>
+          </div>
+          <div class="flex items-center justify-between border-t pt-3">
+            <div>
+              <p class="font-semibold text-sm">Timezone</p>
+              <p class="text-xs text-slate-500">Asia/Kolkata (IST) – Automatic Midnight Rollover</p>
+            </div>
+            <span class="px-3 py-1 rounded-lg bg-green-100 text-green-800 text-xs font-bold">Asia/Kolkata</span>
+          </div>
+          <div class="flex items-center justify-between border-t pt-3">
+            <div>
+              <p class="font-semibold text-sm">Browser Reminders</p>
+              <p class="text-xs text-slate-500">Enable daily habit check-in notifications</p>
+            </div>
+            <button onclick="requestNotifPermission()" class="px-4 py-2 rounded-xl bg-green-600 text-white text-xs font-bold">Enable Alerts</button>
+          </div>
+        </div>
+
+        <div class="card-surface border rounded-2xl p-5 shadow-sm space-y-4">
+          <h2 class="text-lg font-extrabold">Export & Data Backup</h2>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="exportCSV()" class="px-3.5 py-2 rounded-xl bg-green-600 text-white text-xs font-bold">Export CSV</button>
+            <button onclick="exportExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold">Export Excel (.xlsx)</button>
+            <button onclick="window.print()" class="px-3.5 py-2 rounded-xl bg-slate-700 text-white text-xs font-bold">Print / Save PDF</button>
+          </div>
+          <div class="border-t pt-3 flex flex-wrap gap-2">
+            <button onclick="backupJSON()" class="px-3.5 py-2 rounded-xl border card-surface text-xs font-bold">Download JSON Backup</button>
+            <label class="px-3.5 py-2 rounded-xl border card-surface text-xs font-bold cursor-pointer">
+              Restore Backup
+              <input type="file" accept=".json" onchange="restoreJSON(event)" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="text-center py-4 text-xs text-slate-500 border-t mt-6">
+    Daily Routine Calendar • <b>"Small Steps Every Day, Big Success Every Year!"</b>
+  </footer>
+
+  <!-- ADD / EDIT ACTIVITY MODAL -->
+  <div id="activityModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+    <div class="card-surface border rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitle" class="text-lg font-extrabold">Add New Activity</h3>
+        <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold">×</button>
+      </div>
+      <input type="hidden" id="editActivityId" />
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold mb-1">Quick-Pick Presets</label>
+          <div id="presetChips" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto"></div>
+        </div>
+        <div class="grid grid-cols-4 gap-2">
+          <div>
+            <label class="block text-xs font-bold mb-1">Icon</label>
+            <input id="actIconInput" type="text" value="✅" class="w-full px-3 py-2 rounded-xl border card-surface text-center text-lg" />
+          </div>
+          <div class="col-span-3">
+            <label class="block text-xs font-bold mb-1">Activity Name *</label>
+            <input id="actNameInput" type="text" placeholder="e.g. DSA Practice" class="w-full px-3 py-2 rounded-xl border card-surface text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold mb-1">Description (Optional)</label>
+          <input id="actDescInput" type="text" placeholder="Short goal or note..." class="w-full px-3 py-2 rounded-xl border card-surface text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold mb-1">Start Date</label>
+            <input id="actStartInput" type="date" class="w-full px-3 py-2 rounded-xl border card-surface text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">Status</label>
+            <select id="actActiveInput" class="w-full px-3 py-2 rounded-xl border card-surface text-sm">
+              <option value="true">Active</option>
+              <option value="false">Inactive (Paused)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="closeAddModal()" class="px-4 py-2 rounded-xl border card-surface text-sm font-semibold">Cancel</button>
+        <button onclick="saveActivity()" class="px-4 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-sm font-bold">Save Activity</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DELETE CONFIRMATION MODAL -->
+  <div id="deleteConfirmModal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-50 p-4">
+    <div class="card-surface border rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-red-100 text-red-600 flex items-center justify-center text-lg font-bold">🗑️</div>
+        <div>
+          <h3 class="text-base font-extrabold">Delete Activity?</h3>
+          <p id="deleteConfirmText" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+      </div>
+      <div class="p-3 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 text-xs text-green-800 dark:text-green-300">
+        ✓ <b>History Protected:</b> Removing this activity removes it from active tracking columns, while all past completion records remain safely stored in History & Reports.
+      </div>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeDeleteModal()" class="px-4 py-2 rounded-xl border card-surface text-sm font-semibold">Cancel</button>
+        <button onclick="confirmDeleteActivity()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold">Yes, Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'daily_routine_calendar_v2';
+    const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const WEEKDAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+    const PRESETS = [
+      { icon: '⏰', name: 'Wake Up Early' },
+      { icon: '🏃', name: 'Morning Exercise' },
+      { icon: '☕', name: 'Java Programming' },
+      { icon: '🧠', name: 'DSA Practice' },
+      { icon: '🗄️', name: 'SQL Learning' },
+      { icon: '📚', name: 'Reading Books' },
+      { icon: '💧', name: 'Drink Water' },
+      { icon: '🎓', name: 'College Work' },
+      { icon: '💻', name: 'Project Development' },
+      { icon: '🗣️', name: 'English Speaking Practice' },
+      { icon: '🧘', name: 'Meditation' },
+      { icon: '😴', name: 'Sleep on Time' },
+      { icon: '💼', name: 'Job Preparation' },
+      { icon: '🏦', name: 'Bank Exam Preparation' },
+      { icon: '📝', name: 'Daily Revision' }
+    ];
+
+    function getISTDateString(dateObj = new Date()) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(dateObj);
+      const y = parts.find(p => p.type === 'year').value;
+      const m = parts.find(p => p.type === 'month').value;
+      const d = parts.find(p => p.type === 'day').value;
+      return `${y}-${m}-${d}`;
+    }
+
+    function parseYMD(ymd) {
+      const [y, m, d] = ymd.split('-').map(Number);
+      return { year: y, month: m - 1, day: d };
+    }
+
+    let state = loadState();
+    const todayIST = getISTDateString();
+    const todayParts = parseYMD(todayIST);
+    let viewYear = todayParts.year;
+    let viewMonth = todayParts.month;
+    let pendingDeleteId = null;
+
+    function loadState() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        try {
+          return JSON.parse(raw);
+        } catch (e) {}
+      }
+      const today = getISTDateString();
+      return {
+        activities: [
+          { id: 'act_1', name: 'Wake Up Early', icon: '⏰', description: 'Wake up by 6:00 AM', startDate: today, isActive: true, isDeleted: false },
+          { id: 'act_2', name: 'Morning Exercise', icon: '🏃', description: '30 mins workout', startDate: today, isActive: true, isDeleted: false },
+          { id: 'act_3', name: 'Java Study', icon: '☕', description: 'Core Java & OOPs', startDate: today, isActive: true, isDeleted: false },
+          { id: 'act_4', name: 'DSA Practice', icon: '🧠', description: 'Solve 2 LeetCode problems', startDate: today, isActive: true, isDeleted: false },
+          { id: 'act_5', name: 'Reading Books', icon: '📚', description: 'Read 20 pages', startDate: today, isActive: true, isDeleted: false },
+          { id: 'act_6', name: 'Drink Water', icon: '💧', description: '3 Liters daily', startDate: today, isActive: true, isDeleted: false }
+        ],
+        records: {}, // { "YYYY-MM-DD": { "act_1": "COMPLETED" | "MISSED" } }
+        lastProcessedDate: today,
+        theme: 'light'
+      };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // Automatic Midnight IST Missed-Activity Rollover
+    function processPastDaysIST() {
+      const currentToday = getISTDateString();
+      const activeActs = state.activities.filter(a => a.isActive && !a.isDeleted);
+      if (!activeActs.length) return;
+
+      // Determine earliest start date among activities
+      let minDate = currentToday;
+      activeActs.forEach(a => {
+        if (a.startDate && a.startDate < minDate) minDate = a.startDate;
+      });
+
+      let cursor = new Date(minDate + 'T00:00:00+05:30');
+      const endCursor = new Date(currentToday + 'T00:00:00+05:30');
+      let changed = false;
+
+      while (cursor < endCursor) {
+        const dStr = getISTDateString(cursor);
+        if (!state.records[dStr]) state.records[dStr] = {};
+        activeActs.forEach(act => {
+          if (!act.startDate || dStr >= act.startDate) {
+            if (state.records[dStr][act.id] !== 'COMPLETED' && state.records[dStr][act.id] !== 'MISSED') {
+              state.records[dStr][act.id] = 'MISSED';
+              changed = true;
+            }
+          }
+        });
+        cursor.setDate(cursor.getDate() + 1);
+      }
+      state.lastProcessedDate = currentToday;
+      if (changed) saveState();
+    }
+
+    function initSelectors() {
+      const mSel = document.getElementById('monthSelect');
+      const ySel = document.getElementById('yearSelect');
+      mSel.innerHTML = MONTHS.map((m, i) => `<option value="${i}">${m}</option>`).join('');
+      let yHtml = '';
+      for (let y = 2024; y <= 2035; y++) {
+        yHtml += `<option value="${y}">${y}</option>`;
+      }
+      ySel.innerHTML = yHtml;
+    }
+
+    function changeMonth(delta) {
+      viewMonth += delta;
+      if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+      if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+      renderAll();
+    }
+
+    function onDropdownChange() {
+      viewMonth = Number(document.getElementById('monthSelect').value);
+      viewYear = Number(document.getElementById('yearSelect').value);
+      renderAll();
+    }
+
+    function jumpToToday() {
+      const t = parseYMD(getISTDateString());
+      viewYear = t.year;
+      viewMonth = t.month;
+      renderAll();
+    }
+
+    function toggleCheckbox(dateStr, actId, btnEl) {
+      const currentToday = getISTDateString();
+      if (dateStr < currentToday) {
+        alert('Past day records are closed after midnight IST to protect your historical log.');
+        return;
+      }
+      if (!state.records[dateStr]) state.records[dateStr] = {};
+      const curr = state.records[dateStr][actId];
+      if (curr === 'COMPLETED') {
+        delete state.records[dateStr][actId];
+      } else {
+        state.records[dateStr][actId] = 'COMPLETED';
+      }
+      saveState();
+      if (btnEl) {
+        btnEl.classList.remove('animate-pop');
+        void btnEl.offsetWidth;
+        btnEl.classList.add('animate-pop');
+      }
+      renderAll();
+    }
+
+    function renderCalendar() {
+      document.getElementById('monthYearHeading').textContent = `${MONTHS[viewMonth].toUpperCase()} ${viewYear}`;
+      document.getElementById('monthSelect').value = viewMonth;
+      document.getElementById('yearSelect').value = viewYear;
+
+      const visibleActs = state.activities.filter(a => a.isActive && !a.isDeleted);
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const currentToday = getISTDateString();
+
+      let thead = `<thead><tr><th class="sticky-corner px-3 py-3 text-left min-w-[130px] font-extrabold text-xs uppercase tracking-wider">Date</th>`;
+      visibleActs.forEach(act => {
+        thead += `<th class="px-3 py-3 text-center min-w-[115px] font-bold text-xs">
+          <div class="text-base mb-0.5">${act.icon}</div>
+          <div class="truncate max-w-[110px] mx-auto" title="${act.name}">${act.name}</div>
+        </th>`;
+      });
+      thead += `</tr></thead>`;
+
+      let tbody = `<tbody>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const wd = WEEKDAYS[new Date(viewYear, viewMonth, d).getDay()];
+        const isToday = dateStr === currentToday;
+        const isPast = dateStr < currentToday;
+
+        tbody += `<tr class="${isToday ? 'today-row' : ''}">
+          <td class="sticky-date px-3 py-2.5 font-semibold whitespace-nowrap">
+            <div class="flex items-center justify-between gap-2">
+              <span>${d} ${MONTHS[viewMonth].slice(0, 3)} <span class="text-xs text-slate-400">(${wd})</span></span>
+              ${isToday ? '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-green-600 text-white">TODAY</span>' : ''}
+            </div>
+          </td>`;
+
+        visibleActs.forEach(act => {
+          const rec = (state.records[dateStr] && state.records[dateStr][act.id]) || (isPast && (!act.startDate || dateStr >= act.startDate) ? 'MISSED' : 'EMPTY');
+          let cellInner = '';
+          if (rec === 'COMPLETED') {
+            cellInner = `<button onclick="toggleCheckbox('${dateStr}','${act.id}', this)" class="w-8 h-8 rounded-lg bg-green-600 text-white font-extrabold inline-flex items-center justify-center shadow-sm hover:bg-green-700 transition">✓</button>`;
+          } else if (rec === 'MISSED') {
+            cellInner = `<span class="w-8 h-8 rounded-lg bg-red-500 text-white font-extrabold inline-flex items-center justify-center opacity-90" title="Missed">✕</span>`;
+          } else {
+            cellInner = `<button onclick="toggleCheckbox('${dateStr}','${act.id}', this)" class="w-8 h-8 rounded-lg border-2 border-slate-300 dark:border-slate-600 hover:border-green-500 inline-flex items-center justify-center transition"></button>`;
+          }
+          tbody += `<td class="px-2 py-2 text-center">${cellInner}</td>`;
+        });
+        tbody += `</tr>`;
+      }
+      tbody += `</tbody>`;
+      document.getElementById('calendarTable').innerHTML = thead + tbody;
+    }
+
+    function renderDashboardAndToday() {
+      const currentToday = getISTDateString();
+      const tObj = new Date(currentToday + 'T00:00:00+05:30');
+      document.getElementById('headerTodayStr').textContent = tObj.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+      const activeActs = state.activities.filter(a => a.isActive && !a.isDeleted);
+      const todayRec = state.records[currentToday] || {};
+      const total = activeActs.length;
+      const completed = activeActs.filter(a => todayRec[a.id] === 'COMPLETED').length;
+      const pending = Math.max(0, total - completed);
+      const rate = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statCompleted').textContent = completed;
+      document.getElementById('statPending').textContent = pending;
+      document.getElementById('statRate').textContent = `${rate}%`;
+      document.getElementById('todayProgressBadge').textContent = `${completed} / ${total} Done`;
+
+      const listEl = document.getElementById('todayTasksList');
+      if (!activeActs.length) {
+        listEl.innerHTML = `<p class="text-sm text-slate-500">No active activities yet. Click "+ Add Activity" to get started!</p>`;
+        return;
+      }
+      listEl.innerHTML = activeActs.map(act => {
+        const done = todayRec[act.id] === 'COMPLETED';
+        return `<div onclick="toggleCheckbox('${currentToday}','${act.id}')" class="cursor-pointer p-3.5 rounded-xl border flex items-center justify-between transition ${done ? 'bg-green-50 dark:bg-green-950/30 border-green-400' : 'card-surface hover:border-green-400'}">
+          <div class="flex items-center gap-3">
+            <span class="text-2xl">${act.icon}</span>
+            <div>
+              <p class="font-bold text-sm ${done ? 'line-through text-green-700 dark:text-green-400' : ''}">${act.name}</p>
+              <p class="text-xs text-slate-500">${act.description || 'Daily routine target'}</p>
+            </div>
+          </div>
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center font-extrabold ${done ? 'bg-green-600 text-white' : 'border-2 border-slate-300'}">${done ? '✓' : ''}</div>
+        </div>`;
+      }).join('');
+    }
+
+    // MANAGE ACTIVITIES: DRAG-AND-DROP (MOUSE + TOUCH) & DELETE WITH HISTORY PRESERVATION
+    let dragSrcIndex = null;
+
+    function renderManageActivities() {
+      const container = document.getElementById('manageActivitiesList');
+      const visibleList = state.activities.filter(a => !a.isDeleted);
+      if (!visibleList.length) {
+        container.innerHTML = `<p class="text-sm text-slate-500">No activities found. Add a new activity above.</p>`;
+        return;
+      }
+
+      container.innerHTML = visibleList.map((act, idx) => `
+        <div class="drag-row card-surface border rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 transition" data-index="${idx}" data-id="${act.id}">
+          <div class="flex items-center gap-3">
+            <button type="button" class="drag-handle cursor-grab active:cursor-grabbing px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-base select-none touch-none" title="Hold & drag to reorder">☰</button>
+            <span class="text-2xl">${act.icon}</span>
+            <div>
+              <div class="flex items-center gap-2">
+                <p class="font-bold text-sm">${act.name}</p>
+                <span class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${act.isActive ? 'bg-green-100 text-green-700' : 'bg-slate-200 text-slate-600'}">${act.isActive ? 'Active' : 'Paused'}</span>
+              </div>
+              <p class="text-xs text-slate-500">${act.description || 'No description'} • Started: ${act.startDate || 'Today'}</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button onclick="moveActivity('${act.id}', -1)" class="px-2.5 py-1.5 rounded-lg border card-surface hover:bg-slate-100 text-xs font-bold" title="Move Up">↑</button>
+            <button onclick="moveActivity('${act.id}', 1)" class="px-2.5 py-1.5 rounded-lg border card-surface hover:bg-slate-100 text-xs font-bold" title="Move Down">↓</button>
+            <button onclick="toggleActivityActive('${act.id}')" class="px-3 py-1.5 rounded-lg border card-surface hover:bg-slate-100 text-xs font-semibold">${act.isActive ? 'Pause' : 'Activate'}</button>
+            <button onclick="openEditModal('${act.id}')" class="px-3 py-1.5 rounded-lg border card-surface hover:bg-slate-100 text-xs font-semibold">Edit</button>
+            <button onclick="openDeleteModal('${act.id}')" class="px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs font-bold flex items-center gap-1">🗑️ Delete</button>
+          </div>
+        </div>
+      `).join('');
+
+      attachDragHandlers();
+    }
+
+    function attachDragHandlers() {
+      const rows = document.querySelectorAll('#manageActivitiesList .drag-row');
+      rows.forEach(row => {
+        const handle = row.querySelector('.drag-handle');
+        handle.addEventListener('mousedown', () => row.setAttribute('draggable', 'true'));
+        handle.addEventListener('mouseup', () => row.removeAttribute('draggable'));
+
+        row.addEventListener('dragstart', e => {
+          dragSrcIndex = Number(row.dataset.index);
+          row.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+        });
+        row.addEventListener('dragend', () => {
+          row.classList.remove('dragging');
+          row.removeAttribute('draggable');
+        });
+        row.addEventListener('dragover', e => {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+        });
+        row.addEventListener('drop', e => {
+          e.preventDefault();
+          const targetIndex = Number(row.dataset.index);
+          if (dragSrcIndex !== null && dragSrcIndex !== targetIndex) {
+            reorderVisibleActivities(dragSrcIndex, targetIndex);
+          }
+        });
+
+        // Touch drag-and-drop support on the ☰ handle
+        handle.addEventListener('touchstart', () => {
+          dragSrcIndex = Number(row.dataset.index);
+          row.classList.add('dragging');
+        }, { passive: true });
+
+        handle.addEventListener('touchmove', e => {
+          if (dragSrcIndex === null) return;
+          e.preventDefault();
+          const touch = e.touches[0];
+          const targetEl = document.elementFromPoint(touch.clientX, touch.clientY);
+          const targetRow = targetEl ? targetEl.closest('.drag-row') : null;
+          if (targetRow) {
+            const targetIdx = Number(targetRow.dataset.index);
+            if (targetIdx !== dragSrcIndex) {
+              reorderVisibleActivities(dragSrcIndex, targetIdx);
+              dragSrcIndex = targetIdx;
+            }
+          }
+        }, { passive: false });
+
+        handle.addEventListener('touchend', () => {
+          row.classList.remove('dragging');
+          dragSrcIndex = null;
+        });
+      });
+    }
+
+    function reorderVisibleActivities(fromIdx, toIdx) {
+      const visible = state.activities.filter(a => !a.isDeleted);
+      const deleted = state.activities.filter(a => a.isDeleted);
+      const [moved] = visible.splice(fromIdx, 1);
+      visible.splice(toIdx, 0, moved);
+      state.activities = [...visible, ...deleted];
+      saveState();
+      renderAll();
+    }
+
+    function moveActivity(id, dir) {
+      const visible = state.activities.filter(a => !a.isDeleted);
+      const idx = visible.findIndex(a => a.id === id);
+      const newIdx = idx + dir;
+      if (idx < 0 || newIdx < 0 || newIdx >= visible.length) return;
+      reorderVisibleActivities(idx, newIdx);
+    }
+
+    function toggleActivityActive(id) {
+      const act = state.activities.find(a => a.id === id);
+      if (act) {
+        act.isActive = !act.isActive;
+        saveState();
+        renderAll();
+      }
+    }
+
+    function openDeleteModal(id) {
+      const act = state.activities.find(a => a.id === id);
+      if (!act) return;
+      pendingDeleteId = id;
+      document.getElementById('deleteConfirmText').textContent = `Are you sure you want to delete "${act.icon} ${act.name}"?`;
+      document.getElementById('deleteConfirmModal').classList.remove('hidden');
+      document.getElementById('deleteConfirmModal').classList.add('flex');
+    }
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      document.getElementById('deleteConfirmModal').classList.add('hidden');
+      document.getElementById('deleteConfirmModal').classList.remove('flex');
+    }
+
+    function confirmDeleteActivity() {
+      if (!pendingDeleteId) return;
+      const act = state.activities.find(a => a.id === pendingDeleteId);
+      if (act) {
+        act.isDeleted = true;
+        act.isActive = false;
+        saveState();
+      }
+      closeDeleteModal();
+      renderAll();
+    }
+
+    // ADD / EDIT MODAL
+    function openAddModal() {
+      document.getElementById('modalTitle').textContent = 'Add New Activity';
+      document.getElementById('editActivityId').value = '';
+      document.getElementById('actIconInput').value = '✅';
+      document.getElementById('actNameInput').value = '';
+      document.getElementById('actDescInput').value = '';
+      document.getElementById('actStartInput').value = getISTDateString();
+      document.getElementById('actActiveInput').value = 'true';
+      document.getElementById('activityModal').classList.remove('hidden');
+      document.getElementById('activityModal').classList.add('flex');
+    }
+
+    function openEditModal(id) {
+      const act = state.activities.find(a => a.id === id);
+      if (!act) return;
+      document.getElementById('modalTitle').textContent = 'Edit Activity';
+      document.getElementById('editActivityId').value = act.id;
+      document.getElementById('actIconInput').value = act.icon;
+      document.getElementById('actNameInput').value = act.name;
+      document.getElementById('actDescInput').value = act.description || '';
+      document.getElementById('actStartInput').value = act.startDate || getISTDateString();
+      document.getElementById('actActiveInput').value = String(act.isActive);
+      document.getElementById('activityModal').classList.remove('hidden');
+      document.getElementById('activityModal').classList.add('flex');
+    }
+
+    function closeAddModal() {
+      document.getElementById('activityModal').classList.add('hidden');
+      document.getElementById('activityModal').classList.remove('flex');
+    }
+
+    function saveActivity() {
+      const id = document.getElementById('editActivityId').value;
+      const icon = document.getElementById('actIconInput').value.trim() || '✅';
+      const name = document.getElementById('actNameInput').value.trim();
+      const description = document.getElementById('actDescInput').value.trim();
+      const startDate = document.getElementById('actStartInput').value || getISTDateString();
+      const isActive = document.getElementById('actActiveInput').value === 'true';
+
+      if (!name) {
+        alert('Please enter an activity name.');
+        return;
+      }
+
+      if (id) {
+        const act = state.activities.find(a => a.id === id);
+        if (act) {
+          act.icon = icon;
+          act.name = name;
+          act.description = description;
+          act.startDate = startDate;
+          act.isActive = isActive;
+        }
+      } else {
+        state.activities.push({
+          id: 'act_' + Date.now(),
+          name,
+          icon,
+          description,
+          startDate,
+          isActive,
+          isDeleted: false
+        });
+      }
+      saveState();
+      closeAddModal();
+      renderAll();
+    }
+
+    // REPORTS & CHARTS
+    function renderReports() {
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const activeActs = state.activities.filter(a => a.isActive && !a.isDeleted);
+      let totalDone = 0, totalMissed = 0;
+      const actStats = {};
+      activeActs.forEach(a => actStats[a.id] = { name: a.name, icon: a.icon, done: 0, total: 0 });
+
+      let dailyBarsHtml = '';
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const recs = state.records[dStr] || {};
+        let dayDone = 0;
+        activeActs.forEach(a => {
+          if (recs[a.id] === 'COMPLETED') { totalDone++; dayDone++; actStats[a.id].done++; actStats[a.id].total++; }
+          else if (recs[a.id] === 'MISSED') { totalMissed++; actStats[a.id].total++; }
+        });
+        const pct = activeActs.length ? Math.round((dayDone / activeActs.length) * 100) : 0;
+        dailyBarsHtml += `<div class="flex flex-col items-center min-w-[18px]">
+          <div class="w-3.5 bg-slate-200 dark:bg-slate-700 rounded-t h-36 flex items-end overflow-hidden">
+            <div class="w-full bg-green-600 transition-all" style="height:${pct}%"></div>
+          </div>
+          <span class="text-[10px] text-slate-500 mt-1">${d}</span>
+        </div>`;
+      }
+
+      const overallPct = (totalDone + totalMissed) > 0 ? Math.round((totalDone / (totalDone + totalMissed)) * 100) : 0;
+      document.getElementById('reportSummaryCards').innerHTML = `
+        <div class="card-surface border rounded-2xl p-4"><p class="text-xs text-slate-500">Monthly Completed</p><p class="text-2xl font-extrabold text-green-600 mt-1">${totalDone}</p></div>
+        <div class="card-surface border rounded-2xl p-4"><p class="text-xs text-slate-500">Monthly Missed</p><p class="text-2xl font-extrabold text-red-500 mt-1">${totalMissed}</p></div>
+        <div class="card-surface border rounded-2xl p-4"><p class="text-xs text-slate-500">Monthly Consistency</p><p class="text-2xl font-extrabold text-green-600 mt-1">${overallPct}%</p></div>
+      `;
+
+      document.getElementById('dailyBarChart').innerHTML = dailyBarsHtml;
+      document.getElementById('activityBarChart').innerHTML = Object.values(actStats).map(s => {
+        const p = s.total > 0 ? Math.round((s.done / s.total) * 100) : 0;
+        return `<div>
+          <div class="flex justify-between text-xs font-semibold mb-1"><span>${s.icon} ${s.name}</span><span>${p}% (${s.done}/${s.total})</span></div>
+          <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+            <div class="h-full bg-green-600 rounded-full" style="width:${p}%"></div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    // HISTORY & SEARCH (INCLUDES DELETED ACTIVITIES SO HISTORY IS NEVER LOST)
+    function renderHistory() {
+      const q = document.getElementById('searchActivityInput').value.trim().toLowerCase();
+      const statusFilter = document.getElementById('filterStatusSelect').value;
+      const dateFilter = document.getElementById('filterDateInput').value;
+      const actMap = {};
+      state.activities.forEach(a => actMap[a.id] = a);
+
+      const rows = [];
+      Object.keys(state.records).sort().reverse().forEach(dStr => {
+        if (dateFilter && dStr !== dateFilter) return;
+        const dayObj = state.records[dStr];
+        Object.keys(dayObj).forEach(actId => {
+          const st = dayObj[actId];
+          if (statusFilter !== 'ALL' && st !== statusFilter) return;
+          const act = actMap[actId] || { icon: '📌', name: 'Archived Activity', isDeleted: true };
+          if (q && !act.name.toLowerCase().includes(q)) return;
+          rows.push({ date: dStr, act, status: st });
+        });
+      });
+
+      const tbody = document.getElementById('historyTableBody');
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="3" class="py-4 px-3 text-slate-500 text-center">No matching historical records found.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.slice(0, 150).map(r => `
+        <tr class="border-b">
+          <td class="py-2.5 px-3 font-medium">${r.date}</td>
+          <td class="py-2.5 px-3">${r.act.icon} ${r.act.name} ${r.act.isDeleted ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 ml-1">Archived</span>' : ''}</td>
+          <td class="py-2.5 px-3 font-bold ${r.status === 'COMPLETED' ? 'text-green-600' : 'text-red-500'}">${r.status === 'COMPLETED' ? '✓ Completed' : '✕ Missed'}</td>
+        </tr>
+      `).join('');
+    }
+
+    function clearHistoryFilters() {
+      document.getElementById('searchActivityInput').value = '';
+      document.getElementById('filterStatusSelect').value = 'ALL';
+      document.getElementById('filterDateInput').value = '';
+      renderHistory();
+    }
+
+    // EXPORT & SETTINGS
+    function getMonthExportRows() {
+      const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+      const acts = state.activities.filter(a => a.isActive && !a.isDeleted);
+      const data = [];
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dStr = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const row = { Date: dStr };
+        acts.forEach(a => {
+          const st = state.records[dStr]?.[a.id] || 'PENDING';
+          row[a.name] = st;
+        });
+        data.push(row);
+      }
+      return data;
+    }
+
+    function exportCSV() {
+      const rows = getMonthExportRows();
+      if (!rows.length) return;
+      const headers = Object.keys(rows[0]);
+      const csv = [headers.join(','), ...rows.map(r => headers.map(h => `"${r[h]}"`).join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Daily_Routine_${MONTHS[viewMonth]}_${viewYear}.csv`;
+      a.click();
+    }
+
+    function exportExcel() {
+      const rows = getMonthExportRows();
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, `${MONTHS[viewMonth]}_${viewYear}`);
+      XLSX.writeFile(wb, `Daily_Routine_${MONTHS[viewMonth]}_${viewYear}.xlsx`);
+    }
+
+    function backupJSON() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `Daily_Routine_Backup_${getISTDateString()}.json`;
+      a.click();
+    }
+
+    function restoreJSON(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (parsed.activities && parsed.records) {
+            state = parsed;
+            saveState();
+            renderAll();
+            alert('Backup restored successfully!');
+          }
+        } catch (err) {
+          alert('Invalid backup JSON file.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.classList.toggle('dark', state.theme === 'dark');
+      saveState();
+    }
+
+    function requestNotifPermission() {
+      if (!('Notification' in window)) {
+        alert('Browser notifications are not supported on this device.');
+        return;
+      }
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') {
+          new Notification('Daily Routine Calendar', { body: 'Daily reminders enabled! Be Better Every Day!' });
+        }
+      });
+    }
+
+    function switchTab(tabName) {
+      ['calendar', 'today', 'activities', 'reports', 'history', 'settings'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+      });
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('border-green-600', active);
+        btn.classList.toggle('text-green-600', active);
+        btn.classList.toggle('border-transparent', !active);
+        btn.classList.toggle('text-slate-500', !active);
+      });
+    }
+
+    function renderPresets() {
+      document.getElementById('presetChips').innerHTML = PRESETS.map(p =>
+        `<button type="button" onclick="selectPreset('${p.icon}','${p.name}')" class="px-2.5 py-1 rounded-full border card-surface hover:border-green-500 text-xs font-medium">${p.icon} ${p.name}</button>`
+      ).join('');
+    }
+
+    function selectPreset(icon, name) {
+      document.getElementById('actIconInput').value = icon;
+      document.getElementById('actNameInput').value = name;
+    }
+
+    function renderAll() {
+      renderCalendar();
+      renderDashboardAndToday();
+      renderManageActivities();
+      renderReports();
+      renderHistory();
+    }
+
+    // Initialize
+    if (state.theme === 'dark') document.documentElement.classList.add('dark');
+    initSelectors();
+    renderPresets();
+    processPastDaysIST();
+    renderAll();
+
+    // Check every 60 seconds for IST midnight rollover while open
+    setInterval(() => {
+      if (getISTDateString() !== state.lastProcessedDate) {
+        processPastDaysIST();
+        jumpToToday();
+      }
+    }, 60000);
+  </script>
+</body>
+</html>
